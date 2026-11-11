@@ -8,7 +8,6 @@ from PIL import Image
 import requests
 from flask_limiter import Limiter
 from flask_limiter.util import get_remote_address
-from deep_translator import GoogleTranslator
 
 app = Flask(__name__)
 
@@ -43,6 +42,20 @@ def is_model_unavailable_error(error_message):
         "unavailable",
         "does not exist"
     ])
+
+
+def parse_bilingual_description(description):
+    """Extract the English and Greek sections returned by the vision model."""
+    sections = description.split("\nGREEK:", 1)
+    if len(sections) != 2 or not sections[0].startswith("ENGLISH:"):
+        raise ValueError("Το μοντέλο δεν επέστρεψε την αναμενόμενη δίγλωσση περιγραφή.")
+
+    desc_en = sections[0][len("ENGLISH:"):].strip()
+    desc_el = sections[1].strip()
+    if not desc_en or not desc_el:
+        raise ValueError("Το μοντέλο επέστρεψε κενή περιγραφή σε μία από τις γλώσσες.")
+    return desc_en, desc_el
+
 
 @app.route('/')
 def index():
@@ -97,7 +110,7 @@ def analyze():
         img.save(buffered, format="JPEG", quality=85) # Σώζουμε ως "καθαρό" JPEG
         base64_image = base64.b64encode(buffered.getvalue()).decode('utf-8')
         
-        # 3. Αποστολή στο AI (Gemini) - Ζητάμε ΜΟΝΟ Αγγλικά
+        # 3. Αποστολή στο AI (Gemini) - Ζητάμε και τις δύο γλώσσες σε μία κλήση
         if not client:
             raise Exception("Δεν βρέθηκε κλειδί GEMINI_API_KEY στο περιβάλλον .env")
             
@@ -105,20 +118,18 @@ def analyze():
         response = client.models.generate_content(
             model=MODEL_ID,
             contents=[
-                "Describe this image in detail. Output ONLY the English description.",
+                (
+                    "Describe this image in detail and return exactly two sections, "
+                    "with no markdown or extra text. The first section must start with "
+                    "'ENGLISH:' and contain the description in English. The second "
+                    "section must start on a new line with 'GREEK:' and contain a "
+                    "natural, accurate Greek translation of the same description."
+                ),
                 img
             ]
         )
         
-        # Η αγγλική περιγραφή απευθείας από το AI
-        desc_en = response.text.strip()
-        
-        # 4. ΜΕΤΑΦΡΑΣΗ ΜΕ GOOGLE TRANSLATOR
-        try:
-            # Μεταφράζουμε το αγγλικό κείμενο σε ελληνικά
-            desc_el = GoogleTranslator(source='en', target='el').translate(desc_en)
-        except Exception as trans_err:
-            desc_el = f"Η μετάφραση απέτυχε. Δοκίμασε ξανά. Σφάλμα: {str(trans_err)}"
+        desc_en, desc_el = parse_bilingual_description(response.text.strip())
             
         return jsonify({'description_en': desc_en, 'description_el': desc_el})
 
