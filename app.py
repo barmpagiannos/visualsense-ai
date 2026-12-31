@@ -44,6 +44,26 @@ def is_model_unavailable_error(error_message):
     ])
 
 
+def is_rate_limit_error(error_message):
+    lowered_message = error_message.lower()
+    return any(keyword in lowered_message for keyword in [
+        "429",
+        "resource_exhausted",
+        "rate limit",
+        "rate_limit",
+        "quota",
+        "too many requests"
+    ])
+
+
+@app.errorhandler(429)
+def handle_rate_limit_exceeded(_error):
+    return jsonify({
+        'notice_key': 'app_rate_limit',
+        'error': 'Έχεις φτάσει προσωρινά το όριο αιτημάτων. Περίμενε περίπου ένα λεπτό και δοκίμασε ξανά.'
+    }), 429
+
+
 def parse_bilingual_description(description):
     """Extract the English and Greek sections returned by the vision model."""
     sections = description.split("\nGREEK:", 1)
@@ -112,7 +132,10 @@ def analyze():
         
         # 3. Αποστολή στο AI (Gemini) - Ζητάμε και τις δύο γλώσσες σε μία κλήση
         if not client:
-            raise Exception("Δεν βρέθηκε κλειδί GEMINI_API_KEY στο περιβάλλον .env")
+            return jsonify({
+                'notice_key': 'missing_api_key',
+                'error': 'Δεν βρέθηκε κλειδί GEMINI_API_KEY στο περιβάλλον .env'
+            }), 500
             
         # Το νέο API google.genai χρησιμοποιεί το 'contents'
         response = client.models.generate_content(
@@ -134,14 +157,22 @@ def analyze():
         return jsonify({'description_en': desc_en, 'description_el': desc_el})
 
     except Exception as e:
-        # Αν το AI συνεχίζει να βγάζει 500, σημαίνει ότι το συγκεκριμένο μοντέλο έχει θέμα τώρα
         error_msg = str(e)
+        lowered_msg = error_msg.lower()
+        if is_rate_limit_error(error_msg):
+            return jsonify({
+                'notice_key': 'api_rate_limit',
+                'error': 'Το Gemini API έφτασε προσωρινά το όριο αιτημάτων του. Δοκίμασε ξανά σε λίγο.'
+            }), 429
         if is_model_unavailable_error(error_msg):
             return jsonify({
                 'notice_key': 'model_unavailable'
             }), 200
-        if "500" in error_msg:
-            return jsonify({'error': "Ο server του AI είναι προσωρινά υπερφορτωμένος. Δοκίμασε ξανά σε λίγο!"}), 500
+        if "500" in lowered_msg or "503" in lowered_msg or "overloaded" in lowered_msg:
+            return jsonify({
+                'notice_key': 'service_overloaded',
+                'error': 'Ο server του AI είναι προσωρινά υπερφορτωμένος. Δοκίμασε ξανά σε λίγο!'
+            }), 503
         return jsonify({'error': f"Σφάλμα AI: {error_msg}"}), 500
 
 if __name__ == '__main__':

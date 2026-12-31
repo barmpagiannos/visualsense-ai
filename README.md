@@ -1,84 +1,105 @@
 # VisualSense AI
-**VisualSense AI** is a professional-grade web application that leverages state-of-the-art Vision Language Models (VLM) to analyze images and provide detailed descriptions in both **English** and **Greek**. 
-By combining the reasoning power of **Gemini 2.5 Flash** with its native multilingual capabilities, this tool offers a seamless experience for understanding visual content with native-level linguistic support.
 
-![Python](https://img.shields.io/badge/python-3670A0?style=for-the-badge&logo=python&logoColor=ffdd54)
-![Flask](https://img.shields.io/badge/flask-%23000.svg?style=for-the-badge&logo=flask&logoColor=white)
-![Hugging Face](https://img.shields.io/badge/%F0%9F%A4%97%20Hugging%20Face-Spaces-yellow?style=for-the-badge)
-![Render](https://img.shields.io/badge/Render-%2346E3B7.svg?style=for-the-badge&logo=render&logoColor=white)
+**VisualSense AI** is a lightweight, full-stack web application that analyzes images and generates detailed descriptions in both **English** and **Greek** using Google's **Gemini 2.5 Flash** Vision-Language Model (VLM).
+
+![Python](https://img.shields.io/badge/Python-3.12-3670A0?style=for-the-badge&logo=python&logoColor=ffdd54)
+![Flask](https://img.shields.io/badge/Flask-Backend-000000?style=for-the-badge&logo=flask&logoColor=white)
+![Google Gemini](https://img.shields.io/badge/Gemini_2.5_Flash-VLM-4285F4?style=for-the-badge&logo=google&logoColor=white)
+![Render](https://img.shields.io/badge/Render-Ready-46E3B7?style=for-the-badge&logo=render&logoColor=white)
+
+> **Note on the repository name:** This project started as a LLaVA experiment (`llava-web-app`) and has since been upgraded to use **Google Gemini 2.5 Flash** for faster inference, higher visual accuracy, and native bilingual output.
+
+---
+
+## How It Works
+
+VisualSense AI follows a simple, resilient 4-step pipeline on every request:
+
+1. **Image Input (Frontend)**  
+   Users can either drag & drop / upload a local image file (`PNG`, `JPG`, `WEBP`, `GIF`) or paste a direct image URL. A client-side preview is rendered immediately before anything is sent to the server.
+2. **Sanitization & Preprocessing (Backend — Flask + Pillow)**  
+   - If an image URL is submitted, the Flask backend fetches it with browser-like HTTP headers to avoid `415`/`403` rejections from CDNs.
+   - The image is opened with `Pillow`, converted to `RGB` (stripping alpha channels and problematic metadata), and resized proportionally to a maximum of `1024×1024` pixels.
+3. **Vision-Language Inference (Google Gemini 2.5 Flash)**  
+   - The backend calls the **Google Gemini API** via the official `google-genai` Python SDK using the **`gemini-2.5-flash`** Vision-Language Model (VLM).
+   - A single structured prompt instructs the VLM to inspect the image and return both an **English** description (`ENGLISH:`) and a natural **Greek** translation (`GREEK:`) in one API call—eliminating the need for a separate translation API.
+4. **Bilingual Response & Graceful Error Handling**  
+   - The server parses both sections and returns them as JSON (`description_en`, `description_el`).
+   - Built-in rate limiting (`Flask-Limiter`) and upstream Gemini API quota/rate-limit checks (`429` / `RESOURCE_EXHAUSTED`) return structured JSON notices so the UI displays friendly, localized messages instead of breaking.
 
 ---
 
 ## Key Features
 
-- **Advanced Image Analysis**: Powered by `gemini-2.5-flash` for high-fidelity descriptions and scene understanding.
-- **Native Greek Support**: Gemini returns the English description and its Greek translation in the same request, avoiding a separate translation-service rate limit.
-- **Dual Input Methods**: Seamlessly handles local image uploads and direct image URLs.
-- **Smart Preprocessing**: Automatic image sanitization (RGB conversion and intelligent resizing) using `Pillow` to prevent server errors (500) from large or corrupted metadata.
-- **Rate Limiting & Security**: Built-in protection against automated spam using `Flask-Limiter` (IP-based rules).
-- **Modern UI/UX**: Clean, responsive interface with pulse-animated loading states and instant image previews.
+- **Gemini 2.5 Flash VLM**: High-quality visual understanding and natural bilingual output in a single inference call.
+- **Dual Input Modes**: Drag-and-drop file upload or direct image URL input with live preview.
+- **Bilingual UI & Results**: Instant Greek/English interface toggle, side-by-side result tabs, and one-click copy to clipboard.
+- **Smart Image Preprocessing**: Automatic RGB conversion and `1024×1024` thumbnailing via `Pillow`.
+- **Graceful Rate-Limit Protection**: IP-based rate limiting (`5/min`, `50/hour`, `200/day`) via `Flask-Limiter`, plus friendly UI notices if either the app limit or Gemini API quota is reached.
 
 ---
 
-## Technical Architecture
+## Project Structure
 
-1. **Frontend**: HTML5/CSS3 with a focus on usability. Includes client-side image preview and dynamic error handling.
-2. **Backend**: Flask (Python) manages API routing, environment security, and image processing.
-3. **AI Layer**: Communicates with the **Google Gemini API** using the modern `google-genai` client.
-4. **Resilience**: Implements custom request headers (User-Agent/Referer) to bypass 415/403 errors when fetching images from protected CDNs (Shopify, WordPress, etc.).
+```text
+.
+├── app.py                 # Flask backend, Pillow preprocessing, Gemini 2.5 Flash integration & rate limiting
+├── templates/
+│   └── index.html         # Responsive bilingual UI (drag & drop, preview, result tabs, friendly notices)
+├── requirements.txt       # Python dependencies
+├── .gitignore             # Excludes .env, virtual environments, and cache files
+└── README.md
+```
 
 ---
 
-## Local Installation & Setup
+## Local Setup
 
-1. **Clone the repository:**
+### 1. Clone the repository
 ```bash
-   git clone https://github.com/barmpagiannos/llava-web-app.git
-   cd llava-web-app
+git clone https://github.com/barmpagiannos/visualsense-ai.git
+cd visualsense-ai
 ```
 
-2. **Install dependencies:**
+### 2. Install dependencies
 ```bash
-   pip install -r requirements.txt
+pip install -r requirements.txt
 ```
 
-3. **Set up Environment Variables:**
+### 3. Configure environment variables
+Create a `.env` file in the project root with your [Google AI Studio](https://aistudio.google.com/) API key:
 
-   Create a `.env` file in the root directory and add your Gemini API key:
-```
-   GEMINI_API_KEY=your_gemini_api_key_here
+```env
+GEMINI_API_KEY=your_gemini_api_key_here
 ```
 
-4. **Run the application:**
+### 4. Run the app
 ```bash
-   python app.py
+python app.py
 ```
-   Open `http://localhost:5000` in your browser.
+
+Open [http://localhost:5000](http://localhost:5000) in your browser.
 
 ---
 
 ## Deployment on Render
 
-This project is optimized for deployment on the [Render](https://render.com) platform as a **Web Service**.
+This project is ready to deploy on [Render](https://render.com) as a **Web Service**:
 
 | Setting | Value |
 |---|---|
 | **Build Command** | `pip install -r requirements.txt` |
 | **Start Command** | `gunicorn app:app` |
 
-**Required Environment Variables:**
+**Environment Variables:**
 
 | Variable | Description |
 |---|---|
-| `GEMINI_API_KEY` | Your Google Gemini API Key |
-| `PYTHON_VERSION` | `3.12.8` *(Recommended for library compatibility)* |
+| `GEMINI_API_KEY` | Your Google Gemini API key |
+| `PYTHON_VERSION` | `3.12.8` *(recommended)* |
 
 ---
 
 ## License
 
-Distributed under the **Apache 2.0 License**. This project is intended for portfolio demonstration and educational purposes.
-
----
-
-*Developed as a high-performance AI Portfolio Project.*
+Distributed under the **Apache 2.0 License**. See [LICENSE](LICENSE) for details.
